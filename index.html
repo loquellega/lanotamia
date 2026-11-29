@@ -39,7 +39,7 @@
 @media (pointer:coarse){:root{--ui:15px;--barra:50px;--fila:14px}}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--hoja);color:var(--tinta);font:var(--ui)/1.4 var(--sistema);-webkit-text-size-adjust:100%;overscroll-behavior:none;-webkit-font-smoothing:antialiased}
-body{height:100dvh;overflow:hidden}
+body{height:var(--alto,100dvh);overflow:hidden}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
@@ -130,10 +130,11 @@ input.campo:focus{border-color:var(--acento);box-shadow:0 0 0 3px var(--acento-f
 #aviso .bt{border-color:rgba(201,138,18,.4)}
 #hoja{flex:1;display:flex;min-height:0;overflow:hidden;position:relative}
 /* botón flotante al seleccionar texto */
-#selTareas{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:5;display:inline-flex;align-items:center;gap:8px;background:var(--tinta);color:#fff;border:0;border-radius:22px;padding:9px 16px;font-weight:600;box-shadow:var(--sombra);white-space:nowrap}
+#selTareas{display:inline-flex;align-items:center;gap:7px;margin:0 auto;height:calc(var(--barra) - 12px);padding:0 14px;background:var(--tinta);color:#fff;border:0;border-radius:18px;font-weight:600;white-space:nowrap}
 #selTareas svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-#selTareas:hover{background:#3a362f}
-@media (pointer:coarse){#selTareas{padding:12px 18px;bottom:18px}}
+#selTareas:hover,#selTareas:active{background:#3a362f;color:#fff}
+#editor .barra:has(#selTareas:not([hidden])) #tituloNota{display:none}
+@media (max-width:719px){#editor .barra:has(#selTareas:not([hidden])) .acc{display:none}}
 /* imágenes de referencia */
 #imagenes{display:flex;gap:8px;overflow-x:auto;padding:10px 16px;border-top:1px solid var(--linea);scrollbar-width:thin}
 .mini{flex:none;position:relative;width:92px;height:92px;border-radius:10px;overflow:hidden;background:var(--fichero);border:1px solid var(--linea);padding:0;cursor:zoom-in}
@@ -147,9 +148,13 @@ input.campo:focus{border-color:var(--acento);box-shadow:0 0 0 3px var(--acento-f
 .visor img{max-width:100%;max-height:68dvh;margin:0 auto;display:block;border-radius:8px;background:var(--fichero)}
 .visor .fila{justify-content:space-between;align-items:center}
 .visor small{color:var(--suave);font-variant-numeric:tabular-nums}
-.visor a.bt{text-decoration:none}
+.visor a.bt{text-decoration:none;display:inline-flex;align-items:center}
+.visor .acciones{justify-content:space-between;align-items:center;flex-wrap:wrap}
+.fichaArchivo{display:grid;justify-items:center;gap:10px;padding:26px 10px;background:var(--fichero);border-radius:10px;text-align:center}
+.fichaArchivo .ext{width:64px;height:64px;border-radius:14px;background:var(--acento-fondo);color:var(--acento-tinta);display:grid;place-items:center;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.fichaArchivo b{word-break:break-word}
 #texto,#lectura{flex:1;width:100%;max-width:var(--ancho,100%);margin:0 auto;display:block;background:var(--hoja);border:0;outline:none;resize:none;
-  padding:18px 32px calc(28px + var(--sb));font-family:var(--fuente);font-size:var(--tam);line-height:1.6;color:var(--tinta);
+  padding:18px 32px max(120px, 30dvh);font-family:var(--fuente);font-size:var(--tam);line-height:1.6;color:var(--tinta);
   caret-color:var(--acento);white-space:pre-wrap;overflow-wrap:break-word;tab-size:4}
 #texto::placeholder{color:var(--tenue)}
 #texto[readonly]{color:var(--suave)}
@@ -229,7 +234,7 @@ input.campo:focus{border-color:var(--acento);box-shadow:0 0 0 3px var(--acento-f
   .btAtras{display:inline-block}
   #editor .barra .amplia{display:none}
   #editor .barra b{text-align:left}
-  #texto,#lectura{padding:10px 18px 24px;font-size:max(16px,var(--tam))}
+  #texto,#lectura{padding:10px 18px max(120px, 35dvh);font-size:max(16px,var(--tam))}
   #pie-editor .centro{display:none}
   #pie-editor .rot{display:none}
   #estado .izq #estadoTexto{display:none}
@@ -313,6 +318,7 @@ input.campo:focus{border-color:var(--acento);box-shadow:0 0 0 3px var(--acento-f
     <div class="barra">
       <button class="btAtras" id="bAtras">‹ notas</button>
       <b id="tituloNota"></b>
+      <button id="selTareas" type="button" hidden></button>
       <button id="bListo" hidden>listo</button>
       <span class="acc" id="acciones">
         <button class="amplia" data-acc="fijar">fijar</button>
@@ -332,7 +338,6 @@ input.campo:focus{border-color:var(--acento);box-shadow:0 0 0 3px var(--acento-f
     <div id="hoja">
       <div id="lectura" hidden data-vacio="Toca para escribir."></div>
       <textarea id="texto" spellcheck="true" autocapitalize="sentences" autocomplete="off" hidden placeholder="Escribe. El título se toma solo de las primeras palabras."></textarea>
-      <button id="selTareas" type="button" hidden></button>
       <div id="sinNota">Elige una nota o crea una nueva.</div>
     </div>
     <div id="imagenes" hidden></div>
@@ -845,14 +850,19 @@ function revisarSeleccion() {
     clearTimeout(tSel);
     selGuardada = r;
     const t = transformarTareas(n.texto, r.a, r.b);
-    btn.innerHTML = (t.quitar ? '' : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="7" r="2.4"/><path d="M4.9 16.9l1 1 2.1-2.3"/><circle cx="6.4" cy="17" r="2.4"/><path d="M11.5 7h8.5M11.5 17h8.5"/></svg>') +
-      (t.quitar ? 'quitar casillas' : 'convertir en tareas');
-    btn.hidden = false;
+    if (btn.dataset.quitar !== String(t.quitar)) {
+      btn.dataset.quitar = String(t.quitar);
+      btn.innerHTML = (t.quitar ? '' : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="7" r="2.4"/><path d="M4.9 16.9l1 1 2.1-2.3"/><circle cx="6.4" cy="17" r="2.4"/><path d="M11.5 7h8.5M11.5 17h8.5"/></svg>') +
+        (t.quitar ? 'quitar casillas' : 'convertir en tareas');
+    }
+    if (btn.hidden) btn.hidden = false;
   } else if (!btn.hidden) {
     clearTimeout(tSel); tSel = setTimeout(() => { btn.hidden = true; selGuardada = null; }, 350);
   }
 }
-document.addEventListener('selectionchange', revisarSeleccion);
+// se revisa una vez por cuadro, aunque la selección cambie muchas veces mientras se arrastra
+let rafSel = 0;
+document.addEventListener('selectionchange', () => { cancelAnimationFrame(rafSel); rafSel = requestAnimationFrame(revisarSeleccion); });
 // Safari no siempre avisa de cambios de selección dentro del área de texto
 ['select', 'mouseup', 'keyup', 'touchend'].forEach(t => $('#texto').addEventListener(t, () => setTimeout(revisarSeleccion, 0)));
 $('#selTareas').addEventListener('pointerdown', e => { e.preventDefault(); clearTimeout(tSel); });
@@ -946,16 +956,42 @@ async function reducirImagen(f) {
   const base = (f.name || 'imagen').replace(/\.[a-z0-9]{1,5}$/i, '') || 'imagen';
   return new File([b], base + (b.type === 'image/webp' ? '.webp' : '.jpg'), { type: b.type });
 }
-function verImagen(id) {
+// Visor de archivos e imágenes: se abre dentro de la app y siempre tiene «listo» para regresar.
+// En el teléfono, «guardar» usa la hoja de compartir del sistema (Guardar imagen, Guardar en Archivos…),
+// que al terminar devuelve a la app; en computadora es una descarga normal.
+function verArchivo(id) {
   const a = S.archivos[id]; if (!a) return;
-  dialogo(a.nombre, `<div class="visor"><img src="${esc(srcArchivo(id, true))}" alt="${esc(a.nombre)}">
-    <div class="fila"><small>${tamano(a.tam)} · referencia en baja resolución</small>
-    <span class="fila"><button class="bt" data-borrar-img>borrar</button><a class="bt" href="${esc(srcArchivo(id))}" download="${esc(a.nombre)}">descargar</a></span></div></div>`,
+  const tipo = a.tipo || '';
+  const esImg = /^image\/(png|jpeg|gif|webp|avif)$/.test(tipo);
+  const abrible = esImg || /^(application\/pdf|text\/plain|audio\/|video\/(mp4|quicktime|webm))/.test(tipo);
+  const tactil = matchMedia('(pointer:coarse)').matches;
+  const conHoja = tactil && !!navigator.share && !!navigator.canShare;
+  const vista = esImg ? `<img src="${esc(srcArchivo(id, true))}" alt="${esc(a.nombre)}">`
+    : `<div class="fichaArchivo"><span class="ext">${esc(extension(a.nombre))}</span><b>${esc(a.nombre)}</b></div>`;
+  const guardar = conHoja ? `<button class="bt lleno" data-guardar disabled>preparando…</button>`
+    : `<a class="bt lleno" href="${esc(srcArchivo(id))}" download="${esc(a.nombre)}">descargar</a>`;
+  dialogo(esImg ? (a.ref ? 'imagen' : a.nombre) : 'archivo', `<div class="visor">${vista}
+    <small>${tamano(a.tam)} · ${a.ref ? 'referencia en baja resolución' : esc(vence(a.expira))}</small>
+    <div class="fila acciones"><button class="bt" data-borrar-arch>borrar</button><span class="fila">
+      ${abrible ? `<a class="bt" href="${esc(srcArchivo(id, true))}" target="_blank" rel="noopener">abrir</a>` : ''}${guardar}</span></div></div>`,
     (capa, cerrar) => {
       capa.querySelector('.ventana').classList.add('ancha');
-      capa.querySelector('[data-borrar-img]').onclick = () => { cerrar(); borrarAdjunto(id); };
+      capa.querySelector('[data-borrar-arch]').onclick = () => { cerrar(); borrarAdjunto(id); };
+      if (!conHoja) return;
+      const b = capa.querySelector('[data-guardar]');
+      const respaldo = () => { if (b.isConnected) b.outerHTML = `<a class="bt lleno" href="${esc(srcArchivo(id))}" download="${esc(a.nombre)}">descargar</a>`; };
+      // el archivo se prepara al abrir el visor: compartir tiene que ocurrir justo en el toque
+      fetch(srcArchivo(id), { credentials: 'same-origin' }).then(r => r.ok ? r.blob() : Promise.reject())
+        .then(bl => {
+          const f = new File([bl], a.nombre, { type: tipo || bl.type || 'application/octet-stream' });
+          if (!b.isConnected) return;
+          if (!navigator.canShare({ files: [f] })) return respaldo();
+          b.disabled = false; b.textContent = esImg ? 'guardar o compartir' : 'guardar en el teléfono';
+          b.onclick = () => navigator.share({ files: [f], title: a.nombre }).catch(() => {});
+        }).catch(respaldo);
     });
 }
+const verImagen = verArchivo;
 
 function pintarAdjuntos() {
   const n = S.notas[S.actual], caja = $('#adjuntos');
@@ -967,7 +1003,7 @@ function pintarAdjuntos() {
   caja.innerHTML = lista.map(a => {
     const img = /^image\/(png|jpeg|gif|webp|avif)$/.test(a.tipo) ? ` style="background-image:url('${esc(srcArchivo(a.id, true))}')"` : '';
     const pronto = a.expira - Date.now() < 3 * 864e5;
-    return `<div class="adj" data-f="${a.id}"><a href="api.php?a=archivo&amp;id=${a.id}" download="${esc(a.nombre)}" title="Descargar ${esc(a.nombre)}">
+    return `<div class="adj" data-f="${a.id}"><a href="${esc(srcArchivo(a.id))}" data-ver="${a.id}" title="Ver ${esc(a.nombre)}">
       <span class="ext"${img}>${img ? '' : esc(extension(a.nombre))}</span>
       <span class="adjTxt"><b>${esc(a.nombre)}</b><small class="${pronto ? 'pronto' : ''}">${tamano(a.tam)} · ${vence(a.expira)}</small></span></a>
       <button class="adjX" data-borrar-f="${a.id}" title="Borrar archivo" aria-label="Borrar ${esc(a.nombre)}">×</button></div>`;
@@ -1058,11 +1094,16 @@ function aplicarAjustes() {
 // ======================================================================
 // diálogos
 // ======================================================================
+let cerrarCapa = null;
+window.addEventListener('popstate', () => { if (!$('#capa').hidden && cerrarCapa) cerrarCapa(); });
 function dialogo(tituloD, html, alAbrir) {
   const capa = $('#capa');
   capa.innerHTML = `<div class="ventana" role="dialog" aria-modal="true"><div class="barra"><b>${esc(tituloD)}</b><button data-cerrar>listo</button></div><div class="cuerpo">${html}</div></div>`;
   capa.hidden = false;
+  // una entrada en el historial para que «atrás» (gesto o botón) cierre el diálogo y no la app
+  try { if (!(history.state && history.state.lnmCapa)) history.pushState({ lnmCapa: 1 }, ''); } catch (e) {}
   const cerrar = () => { capa.hidden = true; capa.innerHTML = ''; };
+  cerrarCapa = cerrar;
   capa.onclick = e => { if (e.target === capa || e.target.closest('[data-cerrar]')) cerrar(); };
   alAbrir && alAbrir(capa, cerrar);
   const f = capa.querySelector('input,button.on,.opciones button');
@@ -1240,7 +1281,7 @@ function cambiarClave() {
 
 function acerca() {
   dialogo('i · LaNotaMia', `<div class="acerca">
-    <p><b>LaNotaMia</b> 0.5.1 · notas de texto en tu propio servidor, iguales en el teléfono, la tableta y cualquier computadora. Imágenes de referencia en baja resolución y archivos de hasta 20 MB para pasarlos entre equipos (estos se borran solos al mes).</p>
+    <p><b>LaNotaMia</b> 0.5.2 · notas de texto en tu propio servidor, iguales en el teléfono, la tableta y cualquier computadora. Imágenes de referencia en baja resolución y archivos de hasta 20 MB para pasarlos entre equipos (estos se borran solos al mes).</p>
     <p>Diseño, investigación y desarrollo: <b>Héctor Cruz Juárez</b> — <a href="https://hectorcruz.com.mx" target="_blank" rel="noopener">https://hectorcruz.com.mx</a><br><span class="g">Colección Alchemy of Meaning.</span></p>
     <p><b>Héctor Cruz Juárez</b> es diseñador multimedia y de proyección para artes escénicas, con más de 26 años de trayectoria y más de 110 producciones en distintos países. Director de arte multimedia de Landscape Artes Escénicas, cofundador de Meridiano Studio y de la comunidad Resonancias, Embajador de Isadora para América Latina y creador de la metodología TCRV (World Summit Award, WSA, 2020). Miembro del Sistema Nacional de Creadores de Arte.</p>
     <p class="g">© 2026 Héctor Cruz Juárez. Software libre: puedes usarlo, estudiarlo, modificarlo y compartirlo bajo los términos de la licencia GNU GPL versión 3 o posterior (GPL-3.0-or-later). Se ofrece sin ninguna garantía.</p>
@@ -1338,6 +1379,7 @@ function repartir(fs, nota) {
 $('#fArchivo').onchange = e => { const fs = e.target.files; subirArchivos(fs, S.notas[S.actual]); e.target.value = ''; };
 $('#adjuntos').addEventListener('click', e => {
   const b = e.target.closest('[data-borrar-f]'); if (b) { e.preventDefault(); borrarAdjunto(b.dataset.borrarF); return; }
+  const v = e.target.closest('[data-ver]'); if (v) { e.preventDefault(); verArchivo(v.dataset.ver); return; }
   const c = e.target.closest('[data-cancelar-s]');
   if (c) { const x = subidas[c.dataset.cancelarS]; if (x) { if (x.error) delete subidas[c.dataset.cancelarS]; else x.cancelar = true; pintarAdjuntos(); } }
 });
@@ -1498,6 +1540,21 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 window.addEventListener('pagehide', () => guardarLocal(true));
+
+// La app mide lo que de verdad se ve: con el teclado abierto en el iPhone se encoge
+// en lugar de quedar debajo del teclado, así el final de la nota siempre se alcanza.
+(() => {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  const ajustar = () => {
+    if (Math.abs(vv.scale - 1) > 0.01) return;          // con zoom de pellizco no se toca
+    document.documentElement.style.setProperty('--alto', Math.round(vv.height) + 'px');
+    if (vv.offsetTop > 0 && document.scrollingElement) document.scrollingElement.scrollTop = 0;
+  };
+  vv.addEventListener('resize', ajustar);
+  vv.addEventListener('scroll', ajustar);
+  ajustar();
+})();
 
 // ======================================================================
 // inicio

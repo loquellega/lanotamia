@@ -1,6 +1,6 @@
 <?php
 /*
- * LaNotaMia 0.5.1 · servidor de notas
+ * LaNotaMia 0.5.2 · servidor de notas
  * Parte de la colección Alchemy of Meaning (Alquimia del Significado).
  * © 2026 Héctor Cruz Juárez · https://hectorcruz.com.mx
  * Software libre bajo licencia GPL-3.0-or-later.
@@ -231,7 +231,7 @@ $hash = leer($D . '/clave.json', [])['hash'] ?? '';
 if ($accion === 'estado') {
     $codigo = defined('LNM_CODIGO_INSTALACION') ? (string) LNM_CODIGO_INSTALACION : '';
     fin(200, ['configurada' => $hash !== '', 'sesion' => $hash !== '' && sesionValida(),
-              'pideCodigo' => $hash === '' && $codigo !== '', 'version' => '0.5.1']);
+              'pideCodigo' => $hash === '' && $codigo !== '', 'version' => '0.5.2']);
 }
 
 if ($accion === 'crear' && $metodo === 'POST') {
@@ -554,7 +554,7 @@ case 'exportar':
         if ($x && !empty($x['completo']) && empty($x['borrado'])) $fichas[] = fichaPublica($x);
     }
     // los archivos en sí no van en el .json: se bajan uno por uno desde su nota
-    fin(200, ['app' => 'LaNotaMia', 'version' => '0.5.1', 'fecha' => date('c'),
+    fin(200, ['app' => 'LaNotaMia', 'version' => '0.5.2', 'fecha' => date('c'),
               'carpetas' => leer($D . '/carpetas.json', ['lista' => []])['lista'] ?? [], 'notas' => $todo, 'archivos' => $fichas]);
 }
 
