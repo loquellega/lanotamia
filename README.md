@@ -2,7 +2,7 @@
 
 # LaNotaMia
 
-**Versión 0.5.2** · [Español](#español) · [English](#english)
+**Versión 0.6** · [Español](#español) · [English](#english)
 
 ![LaNotaMia en el escritorio](docs/capturas/01-escritorio.png)
 
@@ -21,7 +21,7 @@ No usa base de datos ni servicios externos: cada nota es un archivo `.json` en t
 - **Modo lectura**: cuando no estás escribiendo, los enlaces, correos y teléfonos se pueden tocar.
 - **Listas de tareas** que se palomean con un toque. Selecciona varias líneas y aparece «convertir en tareas». Se guardan como ☐ / ☑, así que se copian y pegan bien en cualquier lado.
 - **Imágenes de referencia** en baja resolución: se reducen en el propio equipo a máximo 1920 px por el lado largo antes de subirse (una foto de iPhone queda en unos 150–500 KB), no caducan y cada equipo las descarga una sola vez.
-- **Archivos adjuntos** de hasta 20 MB para pasarlos entre equipos. Se borran solos a los 30 días; la nota se queda. Al tocarlos se abren en un visor dentro de la app; en el teléfono, «guardar» usa la hoja de compartir del sistema y vuelve a la app.
+- **Archivos adjuntos** de hasta 20 MB para pasarlos entre equipos. Se borran solos a los 30 días; la nota se queda. Al tocarlos se abren a pantalla completa dentro de la app, siempre con «‹ volver»: PDF (con PDF.js), video, audio, texto e imágenes; los demás tipos muestran una ficha para guardarlos. En el teléfono, «guardar» usa la hoja de compartir del sistema y vuelve a la app.
 - **Carpetas, búsqueda, notas fijadas y papelera** (30 días).
 - **Funciona sin conexión**: lo que escribes se sube al volver la red. Si editas la misma nota en dos equipos a la vez, nada se pierde: tu versión queda como copia marcada «conflicto».
 - **Sesiones abiertas**: en Ajustes ves cada equipo con la sesión abierta y puedes cerrarla en uno o en todos los demás.
@@ -66,7 +66,14 @@ Necesitas un hosting con **PHP 7.4 o más nuevo** y **https** (el de un sitio Wo
 
 ### Seguridad
 
-La contraseña se guarda cifrada (`password_hash`). La sesión es una cookie HttpOnly, Secure y SameSite=Strict. Tras 5 intentos fallidos el servidor hace esperar cada vez más. Las notas **no** van cifradas en el servidor: no guardes ahí contraseñas ni datos bancarios.
+- La contraseña se guarda cifrada (`password_hash`); la sesión es una cookie HttpOnly, Secure y SameSite=Strict, y en el servidor solo se guarda su huella (SHA-256).
+- Tras 5 intentos fallidos desde una IP, la espera crece (30 s, 1 min… hasta 1 h). Más de 30 fallos en una hora, vengan de donde vengan, frenan el acceso 5 min.
+- Toda escritura exige un encabezado propio (protección CSRF) y cerrar sesión solo funciona por POST.
+- La página declara una política de seguridad de contenido (CSP): solo carga código, imágenes y conexiones del propio servidor.
+- Los archivos solo se entregan con sesión. Únicamente imágenes, audio y video se muestran «en línea» (con `nosniff` y CSP `sandbox`); todo lo demás se entrega como descarga.
+- PDF.js va incluido en `vendor/pdfjs` (4.10.38, sin la vulnerabilidad CVE-2024-4367) y se ejecuta con `isEvalSupported: false`.
+- Al cerrar sesión se borran del equipo las notas y las imágenes guardadas.
+- Las notas **no** van cifradas en el servidor: no guardes ahí contraseñas ni datos bancarios.
 
 ---
 
@@ -83,7 +90,7 @@ No database and no third-party services: each note is a `.json` file on your hos
 - **Reading mode**: when you are not typing, links, email addresses and phone numbers are tappable.
 - **Checklists** you tick with one tap. Select several lines and a "convertir en tareas" button appears. Stored as ☐ / ☑, so they copy and paste cleanly anywhere.
 - **Low-resolution reference images**: resized on the device to at most 1920 px on the long side before upload (an iPhone photo ends up around 150–500 KB), they never expire and each device downloads them only once.
-- **Attachments** up to 20 MB to move files between devices. They delete themselves after 30 days; the note stays. Tapping one opens an in-app viewer; on phones, saving uses the system share sheet and returns to the app.
+- **Attachments** up to 20 MB to move files between devices. They delete themselves after 30 days; the note stays. Tapping one opens a full-screen in-app viewer with a back button: PDF (via PDF.js), video, audio, text and images; other types show a card to save them. On phones, saving uses the system share sheet and returns to the app.
 - **Folders, search, pinned notes and trash** (30 days).
 - **Works offline**: changes upload when the connection returns. If the same note is edited on two devices at once, nothing is lost: your version is kept as a copy marked "conflicto".
 - **Open sessions**: Settings lists every device with an open session, and you can sign out one or all the others.
@@ -114,3 +121,5 @@ Colección Alchemy of Meaning.
 ## Licencia / License
 
 GPL-3.0-or-later. Ver / see [LICENSE](LICENSE).
+
+PDF.js © Mozilla Foundation, Apache-2.0 ([vendor/pdfjs/LICENSE](vendor/pdfjs/LICENSE)).

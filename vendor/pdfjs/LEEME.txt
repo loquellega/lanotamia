@@ -1,0 +1,3 @@
+PDF.js 4.10.38 (Mozilla, Apache-2.0) — build "legacy" de pdfjs-dist.
+Se carga solo al abrir un PDF dentro de LaNotaMia.
+https://github.com/mozilla/pdf.js

@@ -1,6 +1,6 @@
 <?php
 /*
- * LaNotaMia 0.5.2 · servidor de notas
+ * LaNotaMia 0.6 · servidor de notas
  * Parte de la colección Alchemy of Meaning (Alquimia del Significado).
  * © 2026 Héctor Cruz Juárez · https://hectorcruz.com.mx
  * Software libre bajo licencia GPL-3.0-or-later.
@@ -120,18 +120,30 @@ function cerrarSesion(): void {
 }
 
 // ---------- freno a intentos fallidos ----------
+// Por IP: tras 5 fallos, espera creciente (30 s, 60 s… hasta 1 h).
+// Global: más de 30 fallos en una hora, vengan de donde vengan, frenan todo 5 min.
 function esperaPendiente(): int {
     global $D;
-    $i = leer($D . '/intentos.json', [])[ip()] ?? null;
-    return $i ? max(0, ($i['hasta'] ?? 0) - time()) : 0;
+    $todo = leer($D . '/intentos.json', []);
+    $i = $todo[ip()] ?? null;
+    $g = $todo['_global'] ?? null;
+    return max($i ? ($i['hasta'] ?? 0) - time() : 0, $g ? ($g['hasta'] ?? 0) - time() : 0, 0);
 }
 function registrarFallo(): void {
     global $D;
     $todo = leer($D . '/intentos.json', []);
+    $ahora = time();
+    // se olvidan los registros de más de un día
+    foreach ($todo as $k => $v) if (($v['ultimo'] ?? 0) < $ahora - 86400 && ($v['hasta'] ?? 0) < $ahora) unset($todo[$k]);
     $i = $todo[ip()] ?? ['n' => 0, 'hasta' => 0];
-    $i['n']++;
-    if ($i['n'] >= 5) $i['hasta'] = time() + min(3600, 30 * (2 ** ($i['n'] - 5)));
+    $i['n']++; $i['ultimo'] = $ahora;
+    if ($i['n'] >= 5) $i['hasta'] = $ahora + min(3600, 30 * (2 ** min(10, $i['n'] - 5)));
     $todo[ip()] = $i;
+    $g = $todo['_global'] ?? ['n' => 0, 'desde' => $ahora, 'hasta' => 0];
+    if (($g['desde'] ?? 0) < $ahora - 3600) $g = ['n' => 0, 'desde' => $ahora, 'hasta' => 0];
+    $g['n']++; $g['ultimo'] = $ahora;
+    if ($g['n'] > 30) $g['hasta'] = $ahora + 300;
+    $todo['_global'] = $g;
     escribir($D . '/intentos.json', $todo);
 }
 function limpiarFallos(): void {
@@ -167,6 +179,19 @@ function limpiarNombre($n): string {
     $n = preg_replace('/[\x00-\x1f\x7f\/\\\\]+/u', '', $n);
     $n = trim($n);
     return $n === '' ? 'archivo' : mb_substr($n, 0, 160);
+}
+const LNM_TIPOS = [
+    'pdf' => 'application/pdf', 'txt' => 'text/plain', 'md' => 'text/markdown', 'csv' => 'text/csv', 'json' => 'application/json',
+    'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'gif' => 'image/gif', 'webp' => 'image/webp',
+    'heic' => 'image/heic', 'heif' => 'image/heif', 'avif' => 'image/avif',
+    'mp4' => 'video/mp4', 'm4v' => 'video/mp4', 'mov' => 'video/quicktime', 'webm' => 'video/webm',
+    'mp3' => 'audio/mpeg', 'm4a' => 'audio/mp4', 'aac' => 'audio/aac', 'wav' => 'audio/wav', 'ogg' => 'audio/ogg', 'flac' => 'audio/flac',
+];
+function tipoArchivo(string $nombre, string $dado): string {
+    $dado = strtolower(trim($dado));
+    if (preg_match('#^[a-z0-9.+-]+/[a-z0-9.+-]+$#', $dado) && $dado !== 'application/octet-stream') return $dado;
+    $ext = strtolower(pathinfo($nombre, PATHINFO_EXTENSION));
+    return LNM_TIPOS[$ext] ?? 'application/octet-stream';
 }
 function fichaPublica(array $f): array {
     return array_intersect_key($f, array_flip(['id', 'nota', 'nombre', 'tam', 'tipo', 'subido', 'expira', 'srv', 'borrado', 'ref']));
@@ -231,7 +256,7 @@ $hash = leer($D . '/clave.json', [])['hash'] ?? '';
 if ($accion === 'estado') {
     $codigo = defined('LNM_CODIGO_INSTALACION') ? (string) LNM_CODIGO_INSTALACION : '';
     fin(200, ['configurada' => $hash !== '', 'sesion' => $hash !== '' && sesionValida(),
-              'pideCodigo' => $hash === '' && $codigo !== '', 'version' => '0.5.2']);
+              'pideCodigo' => $hash === '' && $codigo !== '', 'version' => '0.6']);
 }
 
 if ($accion === 'crear' && $metodo === 'POST') {
@@ -286,6 +311,7 @@ if (!sesionValida()) fin(401, ['error' => 'Sesión cerrada.', 'sesion' => false]
 switch ($accion) {
 
 case 'salir':
+    if ($metodo !== 'POST') break;
     cerrarSesion();
     fin(200, ['ok' => true]);
 
@@ -463,7 +489,7 @@ case 'subir-inicio':
     $id = nuevoId();
     escribir(rutaArchivo($id), [
         'id' => $id, 'nota' => $nota, 'nombre' => limpiarNombre($cuerpo['nombre'] ?? ''),
-        'tam' => $tam, 'tipo' => mb_substr((string) ($cuerpo['tipo'] ?? ''), 0, 100),
+        'tam' => $tam, 'tipo' => tipoArchivo(limpiarNombre($cuerpo['nombre'] ?? ''), mb_substr((string) ($cuerpo['tipo'] ?? ''), 0, 100)),
         'recibido' => 0, 'completo' => false, 'inicio' => ahora(), 'ref' => $ref,
     ]);
     @file_put_contents(rutaArchivo($id, 'bin'), '');
@@ -519,26 +545,50 @@ case 'borrar-archivo':
     fin(200, ['ok' => true, 'archivo' => $ficha]);
 
 case 'archivo':
-    // descarga (o vista en línea con &ver=1, solo para imágenes, PDF y texto)
+    // Descarga del archivo. Con &ver=1 se entrega «en línea» solo si es imagen, audio o video,
+    // para mostrarlo dentro de la app. Admite rangos (Range), que el iPhone necesita para video y audio.
     $id = $_GET['id'] ?? '';
     $a = idValido($id) ? leer(rutaArchivo($id)) : null;
-    if (!$a || empty($a['completo']) || !empty($a['borrado']) || !is_file(rutaArchivo($id, 'bin'))) {
+    $bin = rutaArchivo($id, 'bin');
+    if (!$a || empty($a['completo']) || !empty($a['borrado']) || !is_file($bin)) {
         header('Content-Type: text/plain; charset=utf-8');
         http_response_code(404); echo 'Este archivo ya no existe (los adjuntos se borran al mes).'; exit;
     }
-    $tipo = (string) ($a['tipo'] ?? '');
-    $seguro = preg_match('#^(image/(png|jpeg|gif|webp|heic|heif|avif)|application/pdf|text/plain|audio/[a-z0-9.+-]+|video/(mp4|quicktime|webm))$#', $tipo) === 1;
+    $tipo = tipoArchivo((string) $a['nombre'], (string) ($a['tipo'] ?? ''));
+    $seguro = preg_match('#^(image/(png|jpeg|gif|webp|heic|heif|avif)|audio/(mpeg|mp4|aac|wav|x-wav|ogg|flac|webm|x-m4a)|video/(mp4|quicktime|webm))$#', $tipo) === 1;
     $enLinea = !empty($_GET['ver']) && $seguro;
     $nombre = (string) $a['nombre'];
     $ascii = preg_replace('/[^A-Za-z0-9._ -]+/', '_', $nombre);
+    $total = filesize($bin);
+    $ini = 0; $fin = $total - 1; $parcial = false;
+    if ($total > 0 && preg_match('/^bytes=(\d*)-(\d*)$/', $_SERVER['HTTP_RANGE'] ?? '', $m) && ($m[1] !== '' || $m[2] !== '')) {
+        if ($m[1] === '') { $ini = max(0, $total - (int) $m[2]); }
+        else { $ini = (int) $m[1]; if ($m[2] !== '') $fin = min((int) $m[2], $total - 1); }
+        if ($ini > $fin || $ini >= $total) {
+            header('Content-Range: bytes */' . $total); http_response_code(416); exit;
+        }
+        $parcial = true;
+    }
     header_remove('Content-Type');
     header('Content-Type: ' . ($enLinea ? $tipo : 'application/octet-stream'));
-    header('Content-Length: ' . filesize(rutaArchivo($id, 'bin')));
+    header('Accept-Ranges: bytes');
     header('Content-Disposition: ' . ($enLinea ? 'inline' : 'attachment') . '; filename="' . $ascii . '"; filename*=UTF-8\'\'' . rawurlencode($nombre));
     header("Content-Security-Policy: default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox");
     header('Cache-Control: private, max-age=' . (!empty($a['ref']) ? '31536000, immutable' : '86400'));
+    if ($parcial) { http_response_code(206); header("Content-Range: bytes $ini-$fin/$total"); }
+    header('Content-Length: ' . ($fin - $ini + 1));
     while (ob_get_level()) ob_end_clean();
-    readfile(rutaArchivo($id, 'bin'));
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'HEAD') exit;
+    $h = fopen($bin, 'rb');
+    fseek($h, $ini);
+    $faltan = $fin - $ini + 1;
+    while ($faltan > 0 && !feof($h)) {
+        $trozo = fread($h, (int) min(262144, $faltan));
+        if ($trozo === false) break;
+        echo $trozo; $faltan -= strlen($trozo);
+        if (connection_aborted()) break;
+    }
+    fclose($h);
     exit;
 
 case 'exportar':
@@ -554,7 +604,7 @@ case 'exportar':
         if ($x && !empty($x['completo']) && empty($x['borrado'])) $fichas[] = fichaPublica($x);
     }
     // los archivos en sí no van en el .json: se bajan uno por uno desde su nota
-    fin(200, ['app' => 'LaNotaMia', 'version' => '0.5.2', 'fecha' => date('c'),
+    fin(200, ['app' => 'LaNotaMia', 'version' => '0.6', 'fecha' => date('c'),
               'carpetas' => leer($D . '/carpetas.json', ['lista' => []])['lista'] ?? [], 'notas' => $todo, 'archivos' => $fichas]);
 }
 
